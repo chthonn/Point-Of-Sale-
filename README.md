@@ -26,7 +26,7 @@ tuckshops, grocery stores, pharmacies, and street vendors.
 
 ```bash
 # Navigate into the folder
-cd zimpos
+cd PointOfSale
 
 # Install dependencies
 npm install
@@ -50,7 +50,8 @@ cp .env.example .env
 ```
 
 Edit `.env`:
-```
+
+```ini
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key-here
 ```
@@ -76,7 +77,7 @@ Deploy the `dist/` folder to **Vercel**, **Netlify**, or **Cloudflare Pages**.
 
 ## 📁 Project Structure
 
-```
+```ini
 zimpos/
 ├── src/
 │   ├── components/
@@ -136,6 +137,7 @@ When the device loses internet:
 - 3-day grace period after expiry with a warning banner
 
 **Payment Integration** (to add for production):
+
 - [Paynow Zimbabwe](https://developers.paynow.co.zw/) — EcoCash, OneMoney, ZIPIT
 - [Stripe](https://stripe.com) — USD card payments
 
@@ -153,15 +155,19 @@ When the device loses internet:
 ## 🛠 Adding Features
 
 ### Barcode Scanner
+
 Use the [Barcode Detection API](https://developer.mozilla.org/en-US/docs/Web/API/Barcode_Detection_API) or integrate `@zxing/browser`:
+
 ```bash
 npm install @zxing/browser
 ```
 
 ### SMS/Email Alerts
+
 Use Supabase Edge Functions + Africa's Talking for SMS alerts on low stock.
 
 ### Multi-store
+
 Add a `stores` table with a `store_id` FK on products and sales, then scope all RLS policies by store.
 
 ---
