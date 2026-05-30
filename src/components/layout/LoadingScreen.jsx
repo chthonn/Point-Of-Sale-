@@ -1,0 +1,18 @@
+export default function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-brand-600">
+      <div className="text-white text-center">
+        <div className="text-4xl font-black mb-2 tracking-tight">ZimPOS</div>
+        <div className="flex gap-1 justify-center mt-4">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="w-2 h-2 bg-white rounded-full animate-bounce"
+              style={{ animationDelay: `${i * 0.15}s` }}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
