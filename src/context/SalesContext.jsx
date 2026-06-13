@@ -7,6 +7,20 @@ import { useProducts } from './ProductsContext'
 
 const SalesContext = createContext({})
 
+function formatSupabaseError(error, fallback) {
+  if (!error) return fallback
+  return [error.message, error.details, error.hint].filter(Boolean).join(' - ') || fallback
+}
+
+function createReceiptNumber() {
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:TZ.]/g, '')
+    .slice(0, 14)
+  const random = Math.random().toString(36).slice(2, 6).toUpperCase()
+  return `RCPT-${stamp}-${random}`
+}
+
 export function SalesProvider({ children }) {
   const [cart, setCart] = useState([])
   const [sales, setSales] = useState([])
@@ -16,12 +30,10 @@ export function SalesProvider({ children }) {
   const { user } = useAuth()
   const { deductStock } = useProducts()
 
-  // Check pending sales count
   useEffect(() => {
     getPendingOfflineSales().then((pending) => setPendingSync(pending.length))
   }, [])
 
-  // Auto-sync when coming back online
   useEffect(() => {
     if (isOnline && pendingSync > 0) {
       syncPendingSales()
@@ -29,7 +41,7 @@ export function SalesProvider({ children }) {
   }, [isOnline])
 
   async function syncPendingSales() {
-    if (syncing) return
+    if (syncing || !user) return
     setSyncing(true)
     try {
       const pending = await getPendingOfflineSales()
@@ -40,13 +52,13 @@ export function SalesProvider({ children }) {
             .from('sales')
             .insert({ ...saleData, status: 'synced', user_id: user.id })
             .select().single()
-          if (error) continue
+          if (error) throw new Error(formatSupabaseError(error, 'Failed to sync sale'))
 
-          await supabase.from('sale_items').insert(
+          const { error: itemsError } = await supabase.from('sale_items').insert(
             items.map((item) => ({ ...item, sale_id: newSale.id }))
           )
+          if (itemsError) throw new Error(formatSupabaseError(itemsError, 'Failed to sync sale items'))
 
-          // Deduct stock for synced items
           await deductStock(items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })))
           await markOfflineSaleSynced(sale.local_id)
         } catch (err) {
@@ -60,14 +72,13 @@ export function SalesProvider({ children }) {
     }
   }
 
-  // Cart management
   function addToCart(product, quantity = 1) {
     setCart((prev) => {
       const existing = prev.find((item) => item.product_id === product.id)
       if (existing) {
         return prev.map((item) =>
           item.product_id === product.id
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, quantity: Math.min(item.max_stock, item.quantity + quantity) }
             : item
         )
       }
@@ -76,7 +87,7 @@ export function SalesProvider({ children }) {
         name: product.name,
         price: product.sell_price,
         buy_price: product.buy_price,
-        quantity,
+        quantity: Math.min(product.stock, quantity),
         max_stock: product.stock,
       }]
     })
@@ -93,7 +104,9 @@ export function SalesProvider({ children }) {
     }
     setCart((prev) =>
       prev.map((item) =>
-        item.product_id === productId ? { ...item, quantity } : item
+        item.product_id === productId
+          ? { ...item, quantity: Math.min(item.max_stock, quantity) }
+          : item
       )
     )
   }
@@ -115,6 +128,7 @@ export function SalesProvider({ children }) {
       profit: cartProfit,
       payment_method: paymentMethod,
       currency,
+      receipt_number: createReceiptNumber(),
       created_at: new Date().toISOString(),
       user_id: user?.id,
     }
@@ -131,39 +145,39 @@ export function SalesProvider({ children }) {
         .from('sales')
         .insert({ ...saleData, status: 'completed' })
         .select().single()
-      if (error) throw error
+      if (error) throw new Error(formatSupabaseError(error, 'Failed to save sale'))
 
-      await supabase.from('sale_items').insert(
+      const { error: itemsError } = await supabase.from('sale_items').insert(
         items.map((item) => ({ ...item, sale_id: newSale.id }))
       )
+      if (itemsError) throw new Error(formatSupabaseError(itemsError, 'Failed to save sale items'))
 
       await deductStock(items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })))
       setSales((prev) => [newSale, ...prev])
       clearCart()
       return { ...newSale, items, offline: false }
-    } else {
-      // Queue for later sync
-      const queued = await queueOfflineSale({
-        sale: { ...saleData, status: 'offline' },
-        items,
-      })
-      // Optimistic stock deduction
-      await deductStock(items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })))
-      setPendingSync((prev) => prev + 1)
-      clearCart()
-      return { ...queued.sale, items, offline: true, local_id: queued.local_id }
     }
+
+    const queued = await queueOfflineSale({
+      sale: { ...saleData, status: 'offline' },
+      items,
+    })
+    await deductStock(items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })))
+    setPendingSync((prev) => prev + 1)
+    clearCart()
+    return { ...queued.sale, items, offline: true, local_id: queued.local_id }
   }
 
   async function fetchRecentSales(limit = 50) {
     if (!user) return
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('sales')
         .select('*, sale_items(*, products(name))')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(limit)
+      if (error) throw error
       if (data) setSales(data)
     } catch { /* offline, use cached */ }
   }

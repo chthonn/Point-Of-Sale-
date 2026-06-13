@@ -1,8 +1,3 @@
--- ============================================================
--- ZimPOS Database Schema for Supabase
--- Run this in Supabase SQL Editor
--- ============================================================
-
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
 
@@ -11,6 +6,9 @@ create table if not exists public.users (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
   business_name text,
+  phone text,
+  address text,
+  tax_number text,
   role text not null default 'admin' check (role in ('admin', 'cashier')),
   subscription_status text not null default 'trial' check (subscription_status in ('trial', 'active', 'expired')),
   plan_type text not null default 'trial' check (plan_type in ('trial', 'basic', 'pro')),
@@ -49,6 +47,7 @@ create table if not exists public.sales (
   user_id uuid not null references public.users(id) on delete cascade,
   total numeric(10,2) not null default 0,
   profit numeric(10,2) not null default 0,
+  receipt_number text,
   payment_method text not null default 'cash' check (payment_method in ('cash', 'ecocash', 'card', 'transfer')),
   currency text not null default 'USD' check (currency in ('USD', 'ZIG')),
   status text not null default 'completed' check (status in ('completed', 'offline', 'synced', 'refunded')),
@@ -70,6 +69,7 @@ create table if not exists public.sale_items (
 create index if not exists idx_products_user_id on public.products(user_id);
 create index if not exists idx_sales_user_id on public.sales(user_id);
 create index if not exists idx_sales_created_at on public.sales(created_at desc);
+create index if not exists idx_sales_receipt_number on public.sales(receipt_number);
 create index if not exists idx_sale_items_sale_id on public.sale_items(sale_id);
 create index if not exists idx_subscriptions_user_id on public.subscriptions(user_id);
 
@@ -119,14 +119,3 @@ create policy "sale_items_own" on public.sale_items
     )
   );
 
--- ─── SEED SAMPLE DATA (optional) ────────────────────────────
--- Uncomment and replace <YOUR_USER_ID> with a real user UUID after registering:
-/*
-insert into public.products (user_id, name, buy_price, sell_price, stock, low_stock_alert) values
-  ('<YOUR_USER_ID>', 'Coca Cola 500ml', 0.50, 0.80, 50, 10),
-  ('<YOUR_USER_ID>', 'Bread (700g)', 0.80, 1.20, 20, 5),
-  ('<YOUR_USER_ID>', 'Sugar (2kg)', 1.50, 2.00, 30, 5),
-  ('<YOUR_USER_ID>', 'Cooking Oil 750ml', 1.80, 2.50, 15, 3),
-  ('<YOUR_USER_ID>', 'Fanta 500ml', 0.50, 0.80, 40, 10),
-  ('<YOUR_USER_ID>', 'Mazoe Orange 2L', 2.00, 3.00, 12, 3);
-*/

@@ -54,24 +54,25 @@ export default function HistoryPage() {
   const totalProfit = sales.reduce((s, r) => s + (r.profit || 0), 0)
 
   return (
-    <div className="px-4 pt-4 pb-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-gray-900">Sales History</h1>
-      </div>
+    <div className="pb-4 space-y-4">
+      <div className="sticky top-0 z-20 bg-gray-50 px-4 pt-4 pb-3 border-b border-gray-100">
+        <div className="flex items-center justify-between mb-3">
+          <h1 className="text-xl font-bold text-gray-900">Sales History</h1>
+        </div>
 
-      {/* Period selector */}
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-        {PERIODS.map(({ label, value }) => (
-          <button key={value} onClick={() => setPeriod(value)}
-            className={`shrink-0 px-3 py-1.5 rounded-xl text-sm font-medium transition-all
-              ${period === value ? 'bg-brand-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>
-            {label}
-          </button>
-        ))}
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          {PERIODS.map(({ label, value }) => (
+            <button key={value} onClick={() => setPeriod(value)}
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-sm font-medium transition-all
+                ${period === value ? 'bg-brand-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 px-4">
         <div className="card text-center p-3">
           <p className="text-xs text-gray-400">Sales</p>
           <p className="text-xl font-bold text-gray-900">{sales.length}</p>
@@ -88,7 +89,7 @@ export default function HistoryPage() {
 
       {/* Sales list */}
       {loading ? (
-        <div className="space-y-2">
+        <div className="space-y-2 px-4">
           {[1,2,3].map(i => <div key={i} className="h-16 bg-gray-100 rounded-2xl animate-pulse" />)}
         </div>
       ) : sales.length === 0 ? (
@@ -98,7 +99,7 @@ export default function HistoryPage() {
           <p className="text-sm">Sales will appear here after completion</p>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2 px-4">
           {sales.map((sale) => (
             <div key={sale.id} className="card">
               <button

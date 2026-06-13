@@ -6,6 +6,11 @@ import { useAuth } from './AuthContext'
 
 const ProductsContext = createContext({})
 
+function formatSupabaseError(error, fallback) {
+  if (!error) return fallback
+  return [error.message, error.details, error.hint].filter(Boolean).join(' - ') || fallback
+}
+
 export function ProductsProvider({ children }) {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
@@ -22,7 +27,8 @@ export function ProductsProvider({ children }) {
           .select('*')
           .eq('user_id', user.id)
           .order('name')
-        if (!error && data) {
+        if (error) throw new Error(formatSupabaseError(error, 'Failed to load products'))
+        if (data) {
           setProducts(data)
           await cacheProducts(data)
         }
@@ -42,7 +48,6 @@ export function ProductsProvider({ children }) {
     fetchProducts()
   }, [fetchProducts])
 
-  // Real-time sync
   useEffect(() => {
     if (!user || !isOnline) return
     const channel = supabase
@@ -65,54 +70,54 @@ export function ProductsProvider({ children }) {
     }
     if (isOnline) {
       const { data, error } = await supabase.from('products').insert(newProduct).select().single()
-      if (error) throw error
+      if (error) throw new Error(formatSupabaseError(error, 'Failed to add product'))
       setProducts((prev) => [...prev, data])
       await updateCachedProduct(data)
       return data
-    } else {
-      const tempId = `offline_${Date.now()}`
-      const offlineProduct = { ...newProduct, id: tempId, offline: true }
-      setProducts((prev) => [...prev, offlineProduct])
-      await updateCachedProduct(offlineProduct)
-      return offlineProduct
     }
+
+    const tempId = `offline_${Date.now()}`
+    const offlineProduct = { ...newProduct, id: tempId, offline: true }
+    setProducts((prev) => [...prev, offlineProduct])
+    await updateCachedProduct(offlineProduct)
+    return offlineProduct
   }
 
   async function updateProduct(id, updates) {
     if (isOnline) {
       const { data, error } = await supabase
         .from('products').update(updates).eq('id', id).select().single()
-      if (error) throw error
+      if (error) throw new Error(formatSupabaseError(error, 'Failed to update product'))
       setProducts((prev) => prev.map((p) => (p.id === id ? data : p)))
       await updateCachedProduct(data)
       return data
-    } else {
-      setProducts((prev) => prev.map((p) => p.id === id ? { ...p, ...updates } : p))
-      const updated = products.find((p) => p.id === id)
-      if (updated) await updateCachedProduct({ ...updated, ...updates })
     }
+
+    setProducts((prev) => prev.map((p) => p.id === id ? { ...p, ...updates } : p))
+    const updated = products.find((p) => p.id === id)
+    if (updated) await updateCachedProduct({ ...updated, ...updates })
   }
 
   async function deleteProduct(id) {
     if (isOnline) {
       const { error } = await supabase.from('products').delete().eq('id', id)
-      if (error) throw error
+      if (error) throw new Error(formatSupabaseError(error, 'Failed to delete product'))
     }
     setProducts((prev) => prev.filter((p) => p.id !== id))
     await deleteCachedProduct(id)
   }
 
   async function deductStock(items) {
-    // items = [{ product_id, quantity }]
     const updates = items.map(({ product_id, quantity }) => {
       const product = products.find((p) => p.id === product_id)
       return { id: product_id, stock: Math.max(0, (product?.stock || 0) - quantity) }
     })
     if (isOnline) {
       await Promise.all(
-        updates.map(({ id, stock }) =>
-          supabase.from('products').update({ stock }).eq('id', id)
-        )
+        updates.map(async ({ id, stock }) => {
+          const { error } = await supabase.from('products').update({ stock }).eq('id', id)
+          if (error) throw new Error(formatSupabaseError(error, 'Failed to update product stock'))
+        })
       )
     }
     const newProducts = products.map((p) => {

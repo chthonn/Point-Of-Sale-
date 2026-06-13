@@ -1,8 +1,16 @@
 import { formatCurrency } from './currency'
 import { format } from 'date-fns'
 
-export function generateReceiptHTML(sale, items, businessName = 'My Shop') {
+function getBusinessDetails(business) {
+  if (typeof business === 'string') return { business_name: business }
+  return business || {}
+}
+
+export function generateReceiptHTML(sale, items, business = 'My Shop') {
+  const businessDetails = getBusinessDetails(business)
+  const businessName = businessDetails.business_name || 'My Shop'
   const date = format(new Date(sale.created_at || new Date()), 'dd/MM/yyyy HH:mm')
+  const receiptNumber = sale.receipt_number || sale.id || 'Pending'
   const itemRows = items.map(item => `
     <tr>
       <td style="padding:4px 0">${item.name || item.product_id}</td>
@@ -17,12 +25,13 @@ export function generateReceiptHTML(sale, items, businessName = 'My Shop') {
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>Receipt</title>
+      <title>Receipt ${receiptNumber}</title>
       <style>
         * { margin:0; padding:0; box-sizing:border-box; }
         body { font-family: 'Courier New', monospace; font-size: 12px; width: 300px; padding: 16px; }
         h1 { font-size: 18px; text-align: center; margin-bottom: 4px; }
         .center { text-align: center; }
+        .muted { color: #333; }
         .divider { border-top: 1px dashed #000; margin: 8px 0; }
         table { width: 100%; border-collapse: collapse; }
         th { text-align: left; font-weight: bold; padding: 4px 0; border-bottom: 1px solid #000; }
@@ -32,7 +41,11 @@ export function generateReceiptHTML(sale, items, businessName = 'My Shop') {
     </head>
     <body>
       <h1>${businessName}</h1>
+      ${businessDetails.phone ? `<p class="center muted">${businessDetails.phone}</p>` : ''}
+      ${businessDetails.address ? `<p class="center muted">${businessDetails.address}</p>` : ''}
+      ${businessDetails.tax_number ? `<p class="center muted">Tax/VAT: ${businessDetails.tax_number}</p>` : ''}
       <p class="center">ZimPOS Receipt</p>
+      <p class="center">Receipt: ${receiptNumber}</p>
       <p class="center">${date}</p>
       <div class="divider"></div>
       <table>
@@ -57,8 +70,8 @@ export function generateReceiptHTML(sale, items, businessName = 'My Shop') {
   `
 }
 
-export function printReceipt(sale, items, businessName) {
-  const html = generateReceiptHTML(sale, items, businessName)
+export function printReceipt(sale, items, business) {
+  const html = generateReceiptHTML(sale, items, business)
   const win = window.open('', '_blank', 'width=350,height=600')
   if (!win) return
   win.document.write(html)
@@ -67,9 +80,17 @@ export function printReceipt(sale, items, businessName) {
   setTimeout(() => { win.print(); win.close() }, 500)
 }
 
-export function shareViaWhatsApp(sale, items, businessName) {
-  const itemList = items.map(i => `• ${i.name} x${i.quantity} = ${formatCurrency(i.price * i.quantity)}`).join('\n')
-  const text = `*${businessName} Receipt*\n\n${itemList}\n\n*TOTAL: ${formatCurrency(sale.total)}*\n\nThank you! 🙏`
+export function shareViaWhatsApp(sale, items, business) {
+  const businessDetails = getBusinessDetails(business)
+  const businessName = businessDetails.business_name || 'My Shop'
+  const itemList = items.map(i => `${i.name} x${i.quantity} = ${formatCurrency(i.price * i.quantity)}`).join('\n')
+  const detailLines = [
+    sale.receipt_number ? `Receipt: ${sale.receipt_number}` : '',
+    businessDetails.phone ? `Phone: ${businessDetails.phone}` : '',
+    businessDetails.address ? `Address: ${businessDetails.address}` : '',
+    businessDetails.tax_number ? `Tax/VAT: ${businessDetails.tax_number}` : '',
+  ].filter(Boolean).join('\n')
+  const text = `*${businessName} Receipt*\n${detailLines ? `${detailLines}\n` : ''}\n${itemList}\n\n*TOTAL: ${formatCurrency(sale.total)}*\n\nThank you!`
   const url = `https://wa.me/?text=${encodeURIComponent(text)}`
   window.open(url, '_blank')
 }

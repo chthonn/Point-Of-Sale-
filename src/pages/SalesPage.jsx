@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle, Printer, MessageCircle, X } from 'lucide-react'
+import { Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle, Printer, MessageCircle, X, Package } from 'lucide-react'
 import { useProducts } from '../context/ProductsContext'
 import { useSales } from '../context/SalesContext'
 import { useAuth } from '../context/AuthContext'
@@ -28,11 +28,15 @@ function ProductCard({ product, onAdd }) {
 }
 
 function CartItem({ item, onIncrease, onDecrease, onRemove }) {
+  const atStockLimit = item.quantity >= item.max_stock
+
   return (
     <div className="flex items-center gap-3 py-2 border-b border-gray-100 last:border-0">
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
-        <p className="text-xs text-gray-400">{formatCurrency(item.price)} each</p>
+        <p className="text-xs text-gray-400">
+          {formatCurrency(item.price)} each · {item.max_stock} in stock
+        </p>
       </div>
       <div className="flex items-center gap-1.5">
         <button onClick={() => onDecrease(item.product_id)}
@@ -40,8 +44,11 @@ function CartItem({ item, onIncrease, onDecrease, onRemove }) {
           <Minus size={14} />
         </button>
         <span className="w-7 text-center font-bold text-sm">{item.quantity}</span>
-        <button onClick={() => onIncrease(item.product_id)}
-          className="w-7 h-7 rounded-lg bg-brand-100 flex items-center justify-center text-brand-600 active:scale-90">
+        <button
+          onClick={() => onIncrease(item.product_id)}
+          disabled={atStockLimit}
+          className="w-7 h-7 rounded-lg bg-brand-100 flex items-center justify-center text-brand-600 active:scale-90 disabled:bg-gray-100 disabled:text-gray-300 disabled:active:scale-100"
+        >
           <Plus size={14} />
         </button>
       </div>
@@ -55,10 +62,11 @@ function CartItem({ item, onIncrease, onDecrease, onRemove }) {
   )
 }
 
-function ReceiptModal({ sale, items, onClose, businessName }) {
+function ReceiptModal({ sale, items, onClose, business }) {
+  const businessName = business?.business_name || 'My Shop'
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-end z-50" onClick={onClose}>
-      <div className="bg-white rounded-t-3xl w-full max-h-[80vh] overflow-y-auto p-6"
+    <div className="fixed inset-0 bg-black/60 flex items-end z-[100]" onClick={onClose}>
+      <div className="bg-white rounded-t-3xl w-full max-h-[85vh] overflow-y-auto p-6 pb-8"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2 text-brand-600">
@@ -69,9 +77,16 @@ function ReceiptModal({ sale, items, onClose, businessName }) {
         </div>
 
         <div className="bg-gray-50 rounded-2xl p-4 mb-4">
+          <div className="mb-3 pb-3 border-b border-gray-200 text-sm text-gray-600">
+            <p className="font-semibold text-gray-900">{businessName}</p>
+            {sale.receipt_number && <p>Receipt: {sale.receipt_number}</p>}
+            {business?.phone && <p>Phone: {business.phone}</p>}
+            {business?.address && <p>Address: {business.address}</p>}
+            {business?.tax_number && <p>Tax/VAT: {business.tax_number}</p>}
+          </div>
           {items.map((item, i) => (
             <div key={i} className="flex justify-between text-sm py-1">
-              <span className="text-gray-600">{item.name} × {item.quantity}</span>
+              <span className="text-gray-600">{item.name} x {item.quantity}</span>
               <span className="font-medium">{formatCurrency(item.price * item.quantity)}</span>
             </div>
           ))}
@@ -83,19 +98,19 @@ function ReceiptModal({ sale, items, onClose, businessName }) {
 
         {sale.offline && (
           <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 mb-4 text-sm text-orange-700">
-            📱 Saved offline — will sync when you're back online
+            Saved offline. This sale will sync when you are back online.
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-3">
           <button
-            onClick={() => printReceipt(sale, items, businessName)}
+            onClick={() => printReceipt(sale, items, business)}
             className="btn-secondary flex items-center justify-center gap-2"
           >
             <Printer size={16} /> Print
           </button>
           <button
-            onClick={() => shareViaWhatsApp(sale, items, businessName)}
+            onClick={() => shareViaWhatsApp(sale, items, business)}
             className="bg-[#25d366] text-white font-semibold px-4 py-3 rounded-xl active:scale-95 flex items-center justify-center gap-2"
           >
             <MessageCircle size={16} /> WhatsApp
@@ -139,9 +154,8 @@ export default function SalesPage() {
   }
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Search */}
-      <div className="px-4 pt-4 pb-2 space-y-3">
+    <div className="min-h-full flex flex-col">
+      <div className="sticky top-0 z-20 bg-gray-50 px-4 pt-4 pb-3 space-y-3 border-b border-gray-100">
         <h1 className="text-xl font-bold text-gray-900">New Sale</h1>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -154,8 +168,7 @@ export default function SalesPage() {
         </div>
       </div>
 
-      {/* Product grid */}
-      <div className="flex-1 overflow-y-auto px-4 pb-4">
+      <div className="flex-1 px-4 py-4">
         {filtered.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <Package size={40} className="mx-auto mb-2 opacity-30" />
@@ -170,9 +183,8 @@ export default function SalesPage() {
         )}
       </div>
 
-      {/* Cart FAB */}
       {cart.length > 0 && (
-        <div className="px-4 pb-4">
+        <div className="sticky bottom-0 z-20 bg-gray-50 px-4 py-3 border-t border-gray-100">
           <button
             onClick={() => setShowCart(true)}
             className="btn-primary w-full py-4 flex items-center justify-between text-base"
@@ -186,10 +198,9 @@ export default function SalesPage() {
         </div>
       )}
 
-      {/* Cart sheet */}
       {showCart && (
-        <div className="fixed inset-0 bg-black/60 flex items-end z-40" onClick={() => setShowCart(false)}>
-          <div className="bg-white rounded-t-3xl w-full max-h-[85vh] flex flex-col"
+        <div className="fixed inset-0 bg-black/60 flex items-end z-[100]" onClick={() => setShowCart(false)}>
+          <div className="bg-white rounded-t-3xl w-full max-h-[88vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-5 border-b border-gray-100">
               <h2 className="text-lg font-bold">Cart ({cart.length})</h2>
@@ -208,12 +219,11 @@ export default function SalesPage() {
               ))}
             </div>
 
-            <div className="p-5 border-t border-gray-100 space-y-3">
-              {/* Payment method */}
-              <div className="flex gap-2">
+            <div className="p-5 pb-7 border-t border-gray-100 space-y-4 shrink-0">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {['cash', 'ecocash', 'card', 'transfer'].map((m) => (
                   <button key={m} onClick={() => setPaymentMethod(m)}
-                    className={`flex-1 py-2 rounded-xl text-xs font-semibold capitalize border transition-all
+                    className={`py-3 rounded-xl text-xs font-semibold capitalize border transition-all
                       ${paymentMethod === m
                         ? 'bg-brand-600 text-white border-brand-600'
                         : 'bg-white text-gray-600 border-gray-200'}`}>
@@ -222,8 +232,8 @@ export default function SalesPage() {
                 ))}
               </div>
 
-              <div className="flex justify-between items-center">
-                <div>
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+                <div className="min-w-0">
                   <p className="text-xs text-gray-400">Total</p>
                   <p className="text-2xl font-black text-gray-900">{formatCurrency(cartTotal)}</p>
                   <p className="text-xs text-brand-600">Profit: {formatCurrency(cartProfit)}</p>
@@ -231,7 +241,7 @@ export default function SalesPage() {
                 <button
                   onClick={handleCompleteSale}
                   disabled={completing}
-                  className="btn-primary px-8 py-4 text-base"
+                  className="btn-primary w-full sm:w-auto sm:px-8 py-4 text-base"
                 >
                   {completing ? 'Processing...' : 'Complete'}
                 </button>
@@ -241,12 +251,11 @@ export default function SalesPage() {
         </div>
       )}
 
-      {/* Receipt modal */}
       {lastSale && (
         <ReceiptModal
           sale={lastSale.sale}
           items={lastSale.items}
-          businessName={profile?.business_name || 'My Shop'}
+          business={profile}
           onClose={() => setLastSale(null)}
         />
       )}

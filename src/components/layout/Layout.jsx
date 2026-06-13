@@ -16,9 +16,9 @@ export default function Layout() {
   const { pendingSync, syncing, syncPendingSales } = useSales()
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
+    <div className="h-dvh flex flex-col bg-gray-50 overflow-hidden">
       {/* Top status bar */}
-      <div className={`flex items-center justify-between px-4 py-2 text-xs font-medium
+      <div className={`shrink-0 flex items-center justify-between px-4 py-2 text-xs font-medium
         ${isOnline ? 'bg-brand-600 text-white' : 'bg-orange-500 text-white'}`}>
         <div className="flex items-center gap-1.5">
           {isOnline
@@ -39,12 +39,12 @@ export default function Layout() {
       </div>
 
       {/* Page content */}
-      <main className="flex-1 overflow-y-auto pb-20">
+      <main className="flex-1 min-h-0 overflow-y-auto">
         <Outlet />
       </main>
 
       {/* Bottom navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 safe-bottom z-50">
+      <nav className="shrink-0 bg-white border-t border-gray-200 safe-bottom z-50">
         <div className="flex">
           {navItems.map(({ to, icon: Icon, label }) => (
             <NavLink

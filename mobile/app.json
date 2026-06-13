@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "ZimPOS",
+    "slug": "zimpos-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.zimpos.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#16a34a"
+      }
+    },
+    "extra": {
+      "supabaseUrl": "Set EXPO_PUBLIC_SUPABASE_URL",
+      "supabaseAnonKey": "Set EXPO_PUBLIC_SUPABASE_ANON_KEY"
+    }
+  }
+}

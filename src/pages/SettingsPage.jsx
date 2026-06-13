@@ -1,22 +1,44 @@
-import { useState } from 'react'
-import { LogOut, User, Building, Globe, Bell, Shield, ChevronRight, Moon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { LogOut, User, ChevronRight } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { setCurrency, getCurrency, CURRENCIES } from '../utils/currency'
-import { clearAllData } from '../lib/db'
+import { clearAllData, exportAllData } from '../lib/db'
+import { supabase } from '../lib/supabase'
 import { format } from 'date-fns'
 
 export default function SettingsPage() {
-  const { user, profile, subscription, signOut } = useAuth()
+  const { user, profile, subscription, signOut, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const [currency, setLocalCurrency] = useState(getCurrency())
-  const [darkMode, setDarkMode] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [businessForm, setBusinessForm] = useState({
+    business_name: profile?.business_name || '',
+    phone: profile?.phone || '',
+    address: profile?.address || '',
+    tax_number: profile?.tax_number || '',
+  })
+  const [savingBusiness, setSavingBusiness] = useState(false)
+  const [businessError, setBusinessError] = useState('')
+  const [businessNotice, setBusinessNotice] = useState('')
+
+  useEffect(() => {
+    setBusinessForm({
+      business_name: profile?.business_name || '',
+      phone: profile?.phone || '',
+      address: profile?.address || '',
+      tax_number: profile?.tax_number || '',
+    })
+  }, [profile])
 
   function handleCurrencyChange(code) {
     setLocalCurrency(code)
     setCurrency(code)
+  }
+
+  function handleBusinessChange(e) {
+    setBusinessForm({ ...businessForm, [e.target.name]: e.target.value })
   }
 
   async function handleSignOut() {
@@ -25,10 +47,52 @@ export default function SettingsPage() {
     navigate('/login')
   }
 
+  function downloadBackup(data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `zimpos-backup-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleExportBackup() {
+    const data = await exportAllData()
+    downloadBackup(data)
+  }
+
   async function handleClearData() {
+    await handleExportBackup()
     await clearAllData()
     setConfirmClear(false)
-    alert('Local data cleared. Reload the app.')
+    alert('Backup exported. Local data cleared. Reload the app.')
+  }
+
+  async function handleBusinessSave(e) {
+    e.preventDefault()
+    if (!user) return
+    setSavingBusiness(true)
+    setBusinessError('')
+    setBusinessNotice('')
+    try {
+      const { error } = await supabase
+        .from('users')
+        .update({
+          business_name: businessForm.business_name.trim() || 'My Business',
+          phone: businessForm.phone.trim() || null,
+          address: businessForm.address.trim() || null,
+          tax_number: businessForm.tax_number.trim() || null,
+        })
+        .eq('id', user.id)
+      if (error) throw error
+      await refreshProfile()
+      setBusinessNotice('Business details saved.')
+    } catch (err) {
+      setBusinessError(err.message || 'Could not save business details')
+    } finally {
+      setSavingBusiness(false)
+    }
   }
 
   const planColor = {
@@ -41,7 +105,6 @@ export default function SettingsPage() {
     <div className="px-4 pt-4 pb-4 space-y-5">
       <h1 className="text-xl font-bold text-gray-900">Settings</h1>
 
-      {/* Profile */}
       <div className="card flex items-center gap-4">
         <div className="w-12 h-12 rounded-2xl bg-brand-100 flex items-center justify-center shrink-0">
           <User className="text-brand-600" size={22} />
@@ -55,7 +118,65 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Subscription */}
+      <section>
+        <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Receipt Details</h2>
+        <form onSubmit={handleBusinessSave} className="card space-y-3">
+          {businessError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">
+              {businessError}
+            </div>
+          )}
+          {businessNotice && (
+            <div className="bg-green-50 border border-green-200 text-green-700 rounded-xl p-3 text-sm">
+              {businessNotice}
+            </div>
+          )}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Shop Name</label>
+            <input
+              name="business_name"
+              value={businessForm.business_name}
+              onChange={handleBusinessChange}
+              placeholder="My Shop"
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone</label>
+            <input
+              name="phone"
+              value={businessForm.phone}
+              onChange={handleBusinessChange}
+              placeholder="+263..."
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Address</label>
+            <input
+              name="address"
+              value={businessForm.address}
+              onChange={handleBusinessChange}
+              placeholder="Shop address"
+              className="input-field"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Tax/VAT Number</label>
+            <input
+              name="tax_number"
+              value={businessForm.tax_number}
+              onChange={handleBusinessChange}
+              placeholder="Optional"
+              className="input-field"
+            />
+          </div>
+          <button type="submit" disabled={savingBusiness} className="btn-primary w-full py-3 text-sm">
+            {savingBusiness ? 'Saving...' : 'Save Receipt Details'}
+          </button>
+        </form>
+      </section>
+
       <section>
         <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Subscription</h2>
         <div className="card space-y-3">
@@ -82,13 +203,12 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* Currency */}
       <section>
         <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Currency</h2>
         <div className="card">
           <p className="text-sm text-gray-700 mb-3">Select display currency</p>
           <div className="flex gap-2">
-            {Object.values(CURRENCIES).map(({ code, symbol, name }) => (
+            {Object.values(CURRENCIES).map(({ code, symbol }) => (
               <button
                 key={code}
                 onClick={() => handleCurrencyChange(code)}
@@ -104,10 +224,14 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* Danger zone */}
       <section>
         <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Data</h2>
-        <div className="card space-y-3">
+        <div className="card space-y-4">
+          <button onClick={handleExportBackup}
+            className="w-full text-left flex items-center justify-between py-1">
+            <span className="text-sm text-gray-700 font-medium">Export local backup</span>
+            <ChevronRight size={16} className="text-gray-400" />
+          </button>
           <button onClick={() => setConfirmClear(true)}
             className="w-full text-left flex items-center justify-between py-1">
             <span className="text-sm text-red-600 font-medium">Clear local offline data</span>
@@ -116,7 +240,6 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* Sign out */}
       <button
         onClick={handleSignOut}
         disabled={loggingOut}
@@ -126,17 +249,16 @@ export default function SettingsPage() {
         {loggingOut ? 'Signing out...' : 'Sign Out'}
       </button>
 
-      {/* Clear data confirm */}
       {confirmClear && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 px-4">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] px-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
             <h3 className="font-bold text-gray-900 text-lg mb-2">Clear Local Data?</h3>
             <p className="text-gray-600 text-sm mb-5">
-              This will remove all locally cached data. Cloud data is safe. Unsynced offline sales will be lost.
+              A backup file will download first. Cloud data is safe, but unsynced offline sales will be removed locally.
             </p>
             <div className="flex gap-3">
               <button onClick={() => setConfirmClear(false)} className="btn-secondary flex-1">Cancel</button>
-              <button onClick={handleClearData} className="btn-danger flex-1">Clear</button>
+              <button onClick={handleClearData} className="btn-danger flex-1">Backup & Clear</button>
             </div>
           </div>
         </div>

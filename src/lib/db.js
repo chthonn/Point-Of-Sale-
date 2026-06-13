@@ -116,6 +116,26 @@ export async function getSetting(key) {
   return record ? record.value : null
 }
 
+export async function exportAllData() {
+  const db = await getDB()
+  const [products, offlineSales, sales, settings] = await Promise.all([
+    db.getAll('products'),
+    db.getAll('offline_sales'),
+    db.getAll('sales'),
+    db.getAll('settings'),
+  ])
+
+  return {
+    exported_at: new Date().toISOString(),
+    stores: {
+      products,
+      offline_sales: offlineSales,
+      sales,
+      settings,
+    },
+  }
+}
+
 export async function clearAllData() {
   const db = await getDB()
   const tx = db.transaction(['products', 'offline_sales', 'sales', 'settings'], 'readwrite')
@@ -127,3 +147,4 @@ export async function clearAllData() {
     tx.done,
   ])
 }
+
